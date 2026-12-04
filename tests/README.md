@@ -22,7 +22,7 @@ powershell.exe -NoProfile -Command "Import-Module Pester -RequiredVersion 5.7.1;
 | S4-S5 | Shared presets, optional folder modes, Advanced outputs/summary, warnings and input validation |
 | U1-U8 | Typed settings, disk/volume/path guards, DVD relocation, native execution, postconditions and repeat configuration |
 | U9 | Revert preserves other boot entries and is repeatable |
-| Additional Pester cases | Native path health checks, RAW-reset guards and no PowerShell folder-creation fallback |
+| Additional Pester cases | Native paths, optional registry settings/types, pooled-disk health checks, RAW-reset guards and no PowerShell folder-creation fallback |
 
 To measure command coverage, run in Windows PowerShell 5.1:
 
@@ -118,7 +118,10 @@ readiness from storage health alone.
 - **Region discovery:** Deploy to an existing VM whose region differs from its
   resource group's region, using only vmName and configuration inputs. Verify
   both child resources use the VM's region through the embedded nested template.
-  This template refactoring has not yet been validated in Azure.
-- **Compatibility:** Other OS versions/architectures, multiple disks, non-RAW
-  layouts, extension upgrades and actual installed portal SQL components require
-  separate approval and evidence.
+  The current template passed in Azure with VM and resource group in the same
+  region; the different-region case remains untested.
+- **Compatibility:** Other OS versions/architectures, multi-disk lifecycle and layout
+  variants, extension upgrades and actual installed portal SQL components require
+  separate approval and evidence. The two-disk initial provisioning and
+  optional-setting checks in [VALIDATION.md](../docs/VALIDATION.md) do not cover
+  multi-disk lifecycle recovery or other stripe sizes.

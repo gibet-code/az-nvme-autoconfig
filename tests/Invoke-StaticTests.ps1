@@ -146,7 +146,7 @@ try {
     $effectiveLabel = "if(empty(steps('settings').volumeLabel), if(equals(steps('settings').preset, 'sql'), 'SQLTemp', 'TempNVMe'), steps('settings').volumeLabel)"
     $effectiveFolderMode = "if(equals(steps('settings').preset, 'sql'), steps('settings').sqlFolderMode, steps('settings').generalFolderMode)"
     $effectivePaths = "if(equals(steps('settings').preset, 'sql'), steps('settings').sqlVolumePaths, steps('settings').generalVolumePaths)"
-    $effectiveCluster = "if(and(steps('settings').showAdvanced, not(empty(steps('settings').clusterSize)), not(equals(steps('settings').clusterSize, 'preset'))), steps('settings').clusterSize, if(equals(steps('settings').preset, 'sql'), '65536', '4096'))"
+    $effectiveCluster = "if(and(steps('settings').showAdvanced, not(empty(steps('settings').clusterSize)), not(equals(steps('settings').clusterSize, 'preset'))), steps('settings').clusterSize, '65536')"
     $effectiveStripe = "if(and(steps('settings').showAdvanced, not(empty(steps('settings').stripeSize))), steps('settings').stripeSize, '65536')"
     $effectiveModels = "if(steps('settings').showAdvanced, steps('settings').diskModels, 'Microsoft NVMe Direct Disk v2')"
     $expectedOutputs = @{

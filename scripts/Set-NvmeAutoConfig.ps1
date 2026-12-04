@@ -1,7 +1,7 @@
 #requires -Version 5.1
 <#
 .SYNOPSIS
-Configures undocumented Azure temp NVMe boot provisioning. Run elevated.
+Configures native Azure temp NVMe boot provisioning. Run elevated.
 .DESCRIPTION
 Array parameters use JSON strings so this file works unchanged with managed
 Run Command, action Run Command, Azure PowerShell and manual invocation.

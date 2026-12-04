@@ -14,7 +14,7 @@ param driveLetter string = 'D'
 @maxLength(32)
 param volumeLabel string = 'SQLTemp'
 
-@description('Relative folders or full paths on driveLetter (for example D:\\tempdb\\data). Guest validation rejects mismatched drives and unsafe paths, then writes leading-backslash, parent-first native entries. An empty array creates no folders (unverified on Azure).')
+@description('Relative folders or full paths on driveLetter (for example D:\\tempdb\\data). Guest validation rejects mismatched drives and unsafe paths, then writes leading-backslash, parent-first native entries. An empty array creates no folders.')
 param volumePaths string[] = [
   'tempdb\\data'
   'tempdb\\log'
@@ -30,7 +30,7 @@ param diskModels string[] = [
 @allowed([4096, 8192, 16384, 32768, 65536])
 param volumeClusterSize int = 65536
 
-@description('Stripe size in bytes. Multi-disk behavior remains unverified.')
+@description('Stripe size in bytes. Two-disk provisioning was tested at 65536; multi-disk boot recovery and other stripe sizes remain unverified.')
 @minValue(4096)
 @maxValue(1048576)
 param virtualDiskStripeSize int = 65536

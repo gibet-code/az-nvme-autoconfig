@@ -6,7 +6,7 @@
     "config": {
       "isWizard": true,
       "basics": {
-        "description": "Experimental, undocumented boot provisioning. Select an existing RUNNING Windows VM. No SQL configuration or ACL changes are performed.",
+        "description": "Configure native temporary NVMe boot provisioning on an existing RUNNING Windows VM. No SQL configuration or ACL changes are performed.",
         "resourceGroup": { "allowExisting": true },
         "location": { "visible": false }
       }
@@ -27,7 +27,7 @@
         "visible": true,
         "options": {
           "icon": "Warning",
-          "text": "LocalStoragePrepExtension and the autoconfig binaries are undocumented and may change without notice. This changes Windows BootExecute. Test on a disposable VM first. Support for self-installed SQL Server is not confirmed."
+          "text": "LocalStoragePrepExtension and the autoconfig binaries may change. This changes Windows BootExecute. Test on a disposable VM first. Support for self-installed SQL Server is not confirmed."
         }
       },
       {
@@ -57,7 +57,7 @@
       {
         "name": "confirmation",
         "type": "Microsoft.Common.TextBox",
-        "label": "Type CONFIRM to accept the experimental boot change",
+        "label": "Type CONFIRM to accept the boot configuration change",
         "constraints": {
           "required": true,
           "validations": [
@@ -183,19 +183,19 @@
             "visible": "[steps('settings').showAdvanced]",
             "options": {
               "icon": "Warning",
-              "text": "Overrides apply only while Advanced is checked. Allocation units and stripe size are different settings; multi-disk stripe behavior is unverified. Match temporary NVMe disks only, never persistent disks. Existing volumes are not reformatted; incompatible allocation sizes are rejected."
+              "text": "Overrides apply only while Advanced is checked. Allocation units and stripe size are different settings. Two-disk provisioning was tested with a 64 KiB stripe; multi-disk boot recovery and other stripe sizes remain unverified. Match temporary NVMe disks only, never persistent disks. Existing volumes are not reformatted; incompatible allocation sizes are rejected."
             }
           },
           {
             "name": "clusterSize",
             "type": "Microsoft.Common.DropDown",
             "label": "NTFS allocation unit",
-            "defaultValue": "Use preset (SQL: 64 KiB; general purpose: 4 KiB)",
+            "defaultValue": "Use preset (64 KiB)",
             "visible": "[steps('settings').showAdvanced]",
             "constraints": {
               "required": true,
               "allowedValues": [
-                { "label": "Use preset (SQL: 64 KiB; general purpose: 4 KiB)", "value": "preset" },
+                { "label": "Use preset (64 KiB)", "value": "preset" },
                 { "label": "4 KiB", "value": "4096" }, { "label": "8 KiB", "value": "8192" },
                 { "label": "16 KiB", "value": "16384" }, { "label": "32 KiB", "value": "32768" },
                 { "label": "64 KiB", "value": "65536" }
@@ -205,7 +205,7 @@
           {
             "name": "stripeSize",
             "type": "Microsoft.Common.DropDown",
-            "label": "Stripe size (multi-disk behavior unverified)",
+            "label": "Stripe size",
             "defaultValue": "64 KiB",
             "visible": "[steps('settings').showAdvanced]",
             "constraints": {
@@ -232,7 +232,7 @@
             "type": "Microsoft.Common.InfoBox",
             "options": {
               "icon": "Info",
-              "text": "[concat('Effective settings: ', toUpper(if(empty(steps('settings').driveLetter), if(equals(steps('settings').preset, 'sql'), 'D', 'T'), steps('settings').driveLetter)), ': | Label: ', if(empty(steps('settings').volumeLabel), if(equals(steps('settings').preset, 'sql'), 'SQLTemp', 'TempNVMe'), steps('settings').volumeLabel), ' | Folders: ', if(equals(if(equals(steps('settings').preset, 'sql'), steps('settings').sqlFolderMode, steps('settings').generalFolderMode), 'none'), '(none)', if(equals(steps('settings').preset, 'sql'), steps('settings').sqlVolumePaths, steps('settings').generalVolumePaths)), ' | NTFS allocation: ', string(div(parse(if(and(steps('settings').showAdvanced, not(empty(steps('settings').clusterSize)), not(equals(steps('settings').clusterSize, 'preset'))), steps('settings').clusterSize, if(equals(steps('settings').preset, 'sql'), '65536', '4096'))), 1024)), ' KiB | Stripe: ', string(div(parse(if(and(steps('settings').showAdvanced, not(empty(steps('settings').stripeSize))), steps('settings').stripeSize, '65536')), 1024)), ' KiB | Exact disk models: ', if(steps('settings').showAdvanced, steps('settings').diskModels, 'Microsoft NVMe Direct Disk v2'))]"
+              "text": "[concat('Effective settings: ', toUpper(if(empty(steps('settings').driveLetter), if(equals(steps('settings').preset, 'sql'), 'D', 'T'), steps('settings').driveLetter)), ': | Label: ', if(empty(steps('settings').volumeLabel), if(equals(steps('settings').preset, 'sql'), 'SQLTemp', 'TempNVMe'), steps('settings').volumeLabel), ' | Folders: ', if(equals(if(equals(steps('settings').preset, 'sql'), steps('settings').sqlFolderMode, steps('settings').generalFolderMode), 'none'), '(none)', if(equals(steps('settings').preset, 'sql'), steps('settings').sqlVolumePaths, steps('settings').generalVolumePaths)), ' | NTFS allocation: ', string(div(parse(if(and(steps('settings').showAdvanced, not(empty(steps('settings').clusterSize)), not(equals(steps('settings').clusterSize, 'preset'))), steps('settings').clusterSize, '65536')), 1024)), ' KiB | Stripe: ', string(div(parse(if(and(steps('settings').showAdvanced, not(empty(steps('settings').stripeSize))), steps('settings').stripeSize, '65536')), 1024)), ' KiB | Exact disk models: ', if(steps('settings').showAdvanced, steps('settings').diskModels, 'Microsoft NVMe Direct Disk v2'))]"
             }
           }
         ]
@@ -244,7 +244,7 @@
       "volumeLabel": "[if(empty(steps('settings').volumeLabel), if(equals(steps('settings').preset, 'sql'), 'SQLTemp', 'TempNVMe'), steps('settings').volumeLabel)]",
       "volumePaths": "[if(equals(if(equals(steps('settings').preset, 'sql'), steps('settings').sqlFolderMode, steps('settings').generalFolderMode), 'none'), parse('[]'), split(if(equals(steps('settings').preset, 'sql'), steps('settings').sqlVolumePaths, steps('settings').generalVolumePaths), ';'))]",
       "diskModels": "[split(if(steps('settings').showAdvanced, steps('settings').diskModels, 'Microsoft NVMe Direct Disk v2'), ';')]",
-      "volumeClusterSize": "[parse(if(and(steps('settings').showAdvanced, not(empty(steps('settings').clusterSize)), not(equals(steps('settings').clusterSize, 'preset'))), steps('settings').clusterSize, if(equals(steps('settings').preset, 'sql'), '65536', '4096')))]",
+      "volumeClusterSize": "[parse(if(and(steps('settings').showAdvanced, not(empty(steps('settings').clusterSize)), not(equals(steps('settings').clusterSize, 'preset'))), steps('settings').clusterSize, '65536'))]",
       "virtualDiskStripeSize": "[parse(if(and(steps('settings').showAdvanced, not(empty(steps('settings').stripeSize))), steps('settings').stripeSize, '65536'))]",
       "runTag": "[utcNow()]"
     }

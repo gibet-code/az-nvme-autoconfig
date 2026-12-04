@@ -19,8 +19,26 @@ Both Microsoft executables were Authenticode Valid, version
 | autoconfig.exe | 603528 | `81B32F4E45B0F85EF9A330ABDAEE2CFB83136F2E89C0100D5AC5580470C5FBC5` |
 | autoconfigw.exe | 607624 | `85BD5B5E55DEF442B1826978818180FA5D815B32E9C2AEB20CCD88257A2AB8A4` |
 
-Behavior is specific to the tested build, not a supported or stable public API.
+These results apply to the tested builds and configurations. They do not
+establish a support commitment, API stability or behavior on other platforms.
 Microsoft binaries, disassembly and raw cloud evidence are not redistributed.
+
+### Extension configuration
+
+Use `typeHandlerVersion: '0.1'` with `autoUpgradeMinorVersion: true`.
+The validated installed handler was `0.1.1.1`, with the signed binaries and hashes
+listed above. Azure rejects that four-part package version as a deployment
+`typeHandlerVersion`; retain the two-part request.
+
+The current nested deployment passed initial and identical repeat configuration
+with a fresh runTag. The repeat preserved the marker hash and partition layout.
+Two further deallocation/start cycles followed guarded RAW resets: one recovered
+the volume and parent/data/log folders; the other recovered a volume with an
+empty REG_MULTI_SZ VolumePaths value and no tempdb folder. Both cycles confirmed
+PowerState/deallocated before start and unchanged managed-command start/end
+timestamps afterward. Volume-only on-demand provisioning also passed after a
+separate guarded RAW reset. All these checks used D:/SQLTemp/64-KiB; they do not
+establish live execution of the General-purpose portal preset.
 
 ## Native configuration contract
 
@@ -35,6 +53,35 @@ Registry key: `HKLM\SYSTEM\CurrentControlSet\Control\AutoConfig`.
 | VolumeClusterSize | REG_DWORD | 65536 |
 | VirtualDiskStripeSize | REG_DWORD | 65536 |
 
+VolumePaths may be omitted. VirtualDiskStripeSize may be omitted for a single
+disk, but is required for multiple disks. The health checker accepts those
+omissions, validates types of present values and counts matching physical disks
+as well as exposed disks. Storage Spaces can hide the original disks from
+Get-Disk and expose a virtual disk named after the volume instead. The deployment
+script still writes all six values explicitly.
+
+### Optional-setting validation
+
+Checks used the same Windows Server 2022 image with Standard_D2ds_v6 (one 110-GiB
+disk) and Standard_D16ds_v6 (two 440-GiB disks):
+
+| Scenario | Result |
+|---|---|
+| Single disk, VolumePaths absent | RAW disk formatted; no tempdb folders; health passed |
+| Single disk, VirtualDiskStripeSize absent | RAW disk formatted; parent/data/log folders created; health passed |
+| Single disk, both absent | RAW disk formatted without tempdb folders; health passed |
+| Single disk, both absent, guarded RAW reset then deallocation/start | Native boot recovery succeeded; both registry values remained absent; health passed |
+| Present optional values changed to REG_SZ | Health rejected each wrong type |
+| Required VolumeLabel removed | Health rejected the missing required value |
+| Two RAW disks, VirtualDiskStripeSize absent | Native returned zero but created no SQLTemp volume; log reported `The VirtualDiskStripeSize was not specified.` |
+| Two disks, stripe restored to 65536 | Native created a Simple Storage Spaces virtual disk with two columns and 65536-byte interleave; NTFS/64-KiB volume and health passed |
+| Initialized two-disk volume, stripe removed | Health reported missing VirtualDiskStripeSize |
+| Initialized two-disk volume, stripe restored and VolumePaths removed | Native invocation and health passed; omitted setting remained absent |
+
+Boot recovery inspection did not run native AutoConfig on demand or repair
+folders. Multi-disk lifecycle recovery and fresh multi-disk provisioning with
+VolumePaths omitted were not tested.
+
 ### Folder paths
 
 - Native code constructs `\??\<letter>:<entry>` without inserting a separator.
@@ -48,8 +95,8 @@ Registry key: `HKLM\SYSTEM\CurrentControlSet\Control\AutoConfig`.
   (STATUS_OBJECT_PATH_NOT_FOUND). Initial relative-path failures were configuration
   errors, not evidence that native AutoConfig ignores VolumePaths.
 - A wrong REG_SZ/REG_DWORD VolumePaths type prevented RAW provisioning in tests.
-  Removing VolumePaths allowed provisioning; empty-array behavior on Azure remains
-  unverified.
+  Removing VolumePaths allowed provisioning. An empty REG_MULTI_SZ also passed
+  on-demand provisioning and native boot recovery.
 
 ### Execution and diagnostics
 
@@ -113,11 +160,11 @@ lab reset as a production migration procedure.
   Custom folders (`tempdb\data;tempdb\log`), General purpose with No folders.
   Keep only custom/no-folder choices and remember each workload's edits.
   No folders must produce `[]`, not an array containing an empty string.
-  No-folder deployments remain unverified
-  on Azure. Guard numeric dropdown initialization before parsing advanced values.
+  No-folder provisioning and boot recovery passed on the single-disk evidence
+  baseline. Guard numeric dropdown initialization before parsing advanced values.
   Advanced overrides affect outputs only while enabled; the effective-settings
-  summary must reflect the same values. SQL defaults to 64 KiB NTFS allocation,
-  general purpose to 4 KiB, and both to 64 KiB stripe size. Portal retry tags are
+  summary must reflect the same values. Both presets default to 64 KiB NTFS
+  allocation and 64 KiB stripe size; Advanced retains smaller allocation units. Portal retry tags are
   generated automatically; neither preset configures applications or permissions.
 - Preserve unrelated BootExecute entries and ordering; add autoconfig only once.
 - Keep folder normalization in the guest script so CLI, portal and manual
@@ -148,28 +195,30 @@ form checks.
 
 ## Remaining gaps
 
-- Automatic region discovery and the nested deployment are locally validated,
-  but have not yet been deployed to Azure. Earlier cloud results predate this
-  template refactoring.
+- The current nested deployment passed in Azure with the VM and resource group
+  in the same region. Different VM/resource-group regions remain untested.
 - SQL permissions, tempdb placement, availability before service startup and
   supported self-installed SQL operation.
-- Other OS images, VM sizes/architectures, multiple NVMe disks and stripe behavior.
+- Other OS images/architectures and VM sizes beyond the two listed above;
+  multi-disk lifecycle recovery, omitted folders on fresh multi-disk storage and
+  stripe values other than 65536.
 - Reexecution with unchanged managed-command properties/reused runTag.
 - Non-RAW disk recovery rules, boot failure/delay handling and extension upgrades.
 - Negative portal VM-selection cases and deployment execution from the custom UI.
-  Settings interactions are validated above; native volume-only behavior, SQL
-  readiness and Azure resource changes are not established by those checks.
+  Settings interactions are validated above; native volume-only behavior is
+  established by the separate lab, not by portal form checks. SQL readiness and
+  deployment execution from the custom UI remain unverified.
 
 ## Local test coverage
 
-The local baseline is **103 passing Pester tests** on Windows PowerShell 5.1:
-**335/351 executable commands covered (95.44%)** across the three guest scripts
+The local baseline is **110 passing Pester tests** on Windows PowerShell 5.1:
+**343/359 executable commands covered (95.54%)** across the three guest scripts
 and the lab-only disk-reset helper.
 
 | Script | Commands covered | Coverage |
 |---|---:|---:|
 | Set-NvmeAutoConfig.ps1 | 195/196 | 99.49% |
-| Test-NvmeAutoConfig.ps1 | 103/118 | 87.29% |
+| Test-NvmeAutoConfig.ps1 | 111/126 | 88.10% |
 | Remove-NvmeAutoConfig.ps1 | 18/18 | 100% |
 | Reset-NvmeTempDisk.ps1 | 19/19 | 100% |
 

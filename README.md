@@ -5,14 +5,14 @@ Configure native boot-time preparation of temporary NVMe storage on an
 for workloads that can tolerate losing their temporary data, such as caches,
 scratch files or SQL Server tempdb.
 
-**SQL Server is a use case, not a requirement.** Use the portal's Custom profile
+**SQL Server is a use case, not a requirement.** Use the portal's General purpose preset
 or template parameters to choose the drive letter, volume label and folders for
 your workload. This project does not install or configure applications.
 
 > [!WARNING]
 > **Disclaimer:** This is an independently driven project, not a Microsoft service or product. There are no implicit or explicit obligations related to this project; it is provided "as is", with no warranties, and confers no rights.
 >
-> **Undocumented components:** LocalStoragePrepExtension and the autoconfig binaries are undocumented and may change without notice. This changes Windows BootExecute. Test on a disposable VM first. Support for self-installed SQL Server is not confirmed.
+> **Native provisioning:** LocalStoragePrepExtension and the autoconfig binaries may change. This changes Windows BootExecute. Test on a disposable VM first. Support for self-installed SQL Server is not confirmed.
 >
 > **SQL readiness:** This is not a verified end-to-end unattended SQL tempdb recovery solution. SQL permissions, startup ordering and readiness remain unverified. No SQL placement or permission changes are performed.
 
@@ -33,7 +33,7 @@ Select an existing running Windows VM and choose a storage preset:
 | Preset | Drive | Label | Folders | NTFS allocation unit |
 |---|---|---|---|---|
 | SQL Server tempdb | D | SQLTemp | tempdb\data;tempdb\log | 64 KiB |
-| General purpose | T | TempNVMe | None | 4 KiB |
+| General purpose | T | TempNVMe | None | 64 KiB |
 
 Both presets use one form and the same native storage mechanism. Leave the optional
 drive and label overrides blank to follow the selected preset; placeholders
@@ -47,7 +47,8 @@ Volume-only mode passes an empty folder array; it does not delete existing folde
 **Advanced** enables allocation-unit, stripe-size and
 exact temporary-disk model overrides; unchecking it restores the preset's storage
 settings without changing drive, label or folders. Allocation defaults to **Use
-preset** until explicitly overridden. Stripe size defaults to 64 KiB
+preset (64 KiB)** for both workloads until explicitly overridden; smaller allocation
+units remain available in Advanced. Stripe size defaults to 64 KiB
 for both presets and is separate from the NTFS allocation unit.
 
 The SQL allocation size is a preset, not a universal tempdb requirement;
@@ -75,12 +76,13 @@ az deployment group create -g $rg -f .\nvme-autoconfig.bicep `
 | volumePaths | tempdb\data, tempdb\log | Relative folders or full paths on driveLetter |
 | diskModels | Microsoft NVMe Direct Disk v2 | Exact temporary-disk model names only |
 | volumeClusterSize | 65536 | NTFS allocation unit in bytes |
-| virtualDiskStripeSize | 65536 | Power of two, 4096-1048576; multi-disk behavior unverified |
+| virtualDiskStripeSize | 65536 | Power of two, 4096-1048576; two-disk provisioning tested at 65536; multi-disk boot recovery and other stripe sizes unverified |
 | runTag | utcNow() | Use a fresh value when retrying saved parameters |
 
 CLI defaults use SQL-oriented names; override the label and folders for other
 workloads. Set `volumePaths` to `[]` in a parameter file for volume-only deployment.
-Empty-folder native behavior has not yet been verified on Azure.
+Volume-only provisioning and native boot recovery were verified on the
+single-disk Windows Server 2022 configuration in [VALIDATION.md](docs/VALIDATION.md).
 
 Paths are normalized and missing parent entries added automatically. For example,
 `D:\work\data` and `work\log` become `\work`, `\work\data`,
@@ -88,7 +90,8 @@ Paths are normalized and missing parent entries added automatically. For example
 
 ## Behavior and repeat deployment
 
-The template installs LocalStoragePrepExtension, writes typed AutoConfig settings,
+The template installs LocalStoragePrepExtension with minor-version upgrades
+enabled, writes typed AutoConfig settings,
 preserves other BootExecute entries, and invokes native AutoConfig. Native code
 creates folders; the script verifies the volume and every configured folder.
 Only a DVD can be moved off the target drive letter.
@@ -111,8 +114,26 @@ For SQL Server VMs using temporary NVMe storage, two existing approaches are:
    to prepare storage and start SQL Server.
 
 For this use case, this repository offers a **third option**: configure native
-storage preparation on the existing VM. SQL file placement, service configuration
-and permissions remain separate tasks; see the SQL readiness warning above.
+storage preparation on the existing VM. Use it together with the SQL IaaS Agent
+extension's [tempdb management](https://learn.microsoft.com/azure/azure-sql/virtual-machines/windows/storage-configuration#modify-tempdb)
+for SQL-specific folder and permission handling:
+
+1. With the SQL IaaS Agent extension configured, open the **SQL virtual machine**
+   resource, then **Storage configuration** > **tempdb** > **Configure**.
+2. Set **Configure tempdb data files** to **Yes** and configure tempdb to use
+   the prepared temporary volume. Match the paths to your SQL configuration.
+3. Set **Manage tempdb database folders on restart** to **Yes**, apply the
+   settings, and restart the SQL Server service during a maintenance window.
+
+With this enabled, the extension creates missing tempdb folders and manages their
+permissions when SQL Server starts. Microsoft documents that this does **not**
+require a Marketplace SQL Server image; it also applies to manually installed SQL
+Server.
+
+This repository prepares the volume and optionally creates folders, but does not
+grant SQL service-account permissions or enable/configure the SQL IaaS Agent
+extension's tempdb settings. The combined SQL startup/recovery workflow has not
+been validated here; see the SQL readiness warning above.
 
 ## Verify and remove
 
@@ -126,6 +147,12 @@ az vm run-command invoke -g $rg -n $vm --command-id RunPowerShellScript `
 Inspect `C:\Windows\Logs\Autoconfig\autoconfig.log` on the VM when native
 provisioning fails. The log is overwritten on every invocation; exit code 0
 alone does not prove success.
+
+The read-only health check also accepts configurations created outside this
+template: `VolumePaths` may be absent, and `VirtualDiskStripeSize` may be absent
+for one matching disk. Multiple matching disks require the stripe setting.
+Present values must still have the expected registry types. The deployment
+script continues to write both values explicitly.
 
 Before removing boot provisioning, reconfigure workloads that depend on the
 temporary drive (for example, move SQL tempdb elsewhere), or arrange another

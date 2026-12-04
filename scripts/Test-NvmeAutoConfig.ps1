@@ -5,6 +5,7 @@ Read-only NVMe health check. Emits a final OK/NOT OK line; failure also throws.
 .DESCRIPTION
 Uses AutoConfig registry values as expectations. Optional SQL queries use
 integrated authentication; SQL connection/permission failures are reported.
+VolumePaths may be omitted. VirtualDiskStripeSize may be omitted for one disk.
 #>
 [CmdletBinding()]
 param(
@@ -30,23 +31,36 @@ try {
     if (-not (Test-Path -LiteralPath $autoConfigPath)) { throw 'AutoConfig registry key is absent.' }
     $config = Get-ItemProperty -LiteralPath $autoConfigPath
     $config | Format-List | Out-String | Write-Output
+    $disks = @(Get-Disk | Where-Object { $config.PhysicalDiskModel -contains $_.FriendlyName })
+    $physicalDisks = @(Get-PhysicalDisk | Where-Object { $config.PhysicalDiskModel -contains $_.FriendlyName })
     $expectedTypes = @{
         PhysicalDiskModel = 'MultiString'; VolumeDriveLetter = 'String'; VolumeLabel = 'String'
-        VolumePaths = 'MultiString'; VolumeClusterSize = 'DWord'; VirtualDiskStripeSize = 'DWord'
+        VolumeClusterSize = 'DWord'
+    }
+    $volumePaths = @()
+    if ($config.PSObject.Properties['VolumePaths']) {
+        $expectedTypes.VolumePaths = 'MultiString'
+        $volumePaths = $config.VolumePaths
+    }
+    if ($config.PSObject.Properties['VirtualDiskStripeSize'] -or $physicalDisks.Count -gt 1 -or $disks.Count -gt 1) {
+        $expectedTypes.VirtualDiskStripeSize = 'DWord'
     }
     $key = Get-Item -LiteralPath $autoConfigPath
     try {
         foreach ($name in $expectedTypes.Keys) {
+            if (-not $config.PSObject.Properties[$name]) {
+                $issues.Add("Missing registry value: $name")
+                continue
+            }
             if ("$($key.GetValueKind($name))" -ne $expectedTypes[$name]) { $issues.Add("Wrong registry type: $name") }
         }
     } finally { $key.Close() }
-    $disks = @(Get-Disk | Where-Object { $config.PhysicalDiskModel -contains $_.FriendlyName })
     $disks | Select-Object Number, FriendlyName, BusType, PartitionStyle, IsOffline, IsReadOnly |
         Format-Table -AutoSize | Out-String | Write-Output
-    Get-PhysicalDisk | Where-Object { $config.PhysicalDiskModel -contains $_.FriendlyName } |
+    $physicalDisks |
         Select-Object FriendlyName, CanPool, CannotPoolReason, OperationalStatus |
         Format-Table -AutoSize | Out-String | Write-Output
-    if ($disks.Count -eq 0) { $issues.Add('No matching temp disks') }
+    if ($disks.Count -eq 0 -and $physicalDisks.Count -eq 0) { $issues.Add('No matching temp disks') }
     $volume = Get-CimInstance Win32_Volume -Filter "DriveLetter='$($config.VolumeDriveLetter):'"
     $volume | Select-Object DriveLetter, Label, FileSystem, BlockSize, Capacity |
         Format-List | Out-String | Write-Output
@@ -55,7 +69,7 @@ try {
         $issues.Add('Volume missing or label/filesystem/cluster size mismatch')
     }
     $seenPaths = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-    foreach ($path in $config.VolumePaths) {
+    foreach ($path in $volumePaths) {
         if ($path -notmatch '^\\[^\\]' -or $path -match '\\$|\\\\|[:/"*?<>|\x00-\x1f]' -or
             $path -match '(^|\\)\.\.?(\\|$)') {
             $issues.Add("Invalid native VolumePaths entry '$path'; rerun Set-NvmeAutoConfig.ps1 to normalize it")

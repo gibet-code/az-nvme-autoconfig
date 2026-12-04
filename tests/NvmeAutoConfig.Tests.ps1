@@ -453,6 +453,43 @@ Describe 'Native path health checks' {
         Should -Invoke Test-Path -Times 0 -ParameterFilter { $PathType -eq 'Container' }
     }
 
+    It 'accepts omitted optional settings on a single disk: <Names>' -ForEach @(
+        @{ Names = @('VolumePaths') }
+        @{ Names = @('VirtualDiskStripeSize') }
+        @{ Names = @('VolumePaths', 'VirtualDiskStripeSize') }
+    ) {
+        foreach ($name in $Names) { $global:NvmeTest_config.PSObject.Properties.Remove($name) }
+        $output = & $testScript
+        $output[-1] | Should -BeLike 'OK:*'
+        if ($Names -contains 'VolumePaths') {
+            Should -Invoke Test-Path -Times 0 -ParameterFilter { $PathType -eq 'Container' }
+        }
+    }
+
+    It 'requires a stripe setting when multiple matching physical disks exist' {
+        $global:NvmeTest_config.PSObject.Properties.Remove('VirtualDiskStripeSize')
+        Mock Get-PhysicalDisk {
+            [pscustomobject]@{ FriendlyName = 'Microsoft NVMe Direct Disk v2' }
+            [pscustomobject]@{ FriendlyName = 'Microsoft NVMe Direct Disk v2' }
+        }
+        { & $testScript } | Should -Throw '*Missing registry value: VirtualDiskStripeSize*'
+    }
+
+    It 'still rejects an omitted required setting' {
+        $global:NvmeTest_config.PSObject.Properties.Remove('VolumeLabel')
+        { & $testScript } | Should -Throw '*Missing registry value: VolumeLabel*'
+    }
+
+    It 'recognizes pooled physical disks when their virtual disk has a different model' {
+        Mock Get-Disk { [pscustomobject]@{ FriendlyName = 'Microsoft Storage Space Device' } }
+        Mock Get-PhysicalDisk {
+            [pscustomobject]@{ FriendlyName = 'Microsoft NVMe Direct Disk v2' }
+            [pscustomobject]@{ FriendlyName = 'Microsoft NVMe Direct Disk v2' }
+        }
+        $output = & $testScript
+        $output[-1] | Should -BeLike 'OK:*'
+    }
+
     It 'reports legacy relative registry entries as invalid even if folders exist' {
         $global:NvmeTest_config.VolumePaths = [string[]]@('tempdb\data')
         { & $testScript } | Should -Throw '*Invalid native VolumePaths*'
@@ -488,13 +525,17 @@ Describe 'Native path health checks' {
         { & $testScript } | Should -Throw '*AutoConfig registry key is absent*'
     }
 
-    It 'reports wrong registry value types' {
-        $global:NvmeTest_badRegistryType = 'VolumePaths'
-        { & $testScript } | Should -Throw '*Wrong registry type: VolumePaths*'
+    It 'reports wrong optional registry value types: <Name>' -ForEach @(
+        @{ Name = 'VolumePaths' }
+        @{ Name = 'VirtualDiskStripeSize' }
+    ) {
+        $global:NvmeTest_badRegistryType = $Name
+        { & $testScript } | Should -Throw "*Wrong registry type: $Name*"
     }
 
     It 'reports no matching disks' {
         Mock Get-Disk {}
+        Mock Get-PhysicalDisk {}
         { & $testScript } | Should -Throw '*No matching temp disks*'
     }
 
@@ -512,6 +553,7 @@ Describe 'Native path health checks' {
     It 'aggregates independent health failures instead of returning OK' {
         Mock Test-Path { $false } -ParameterFilter { $LiteralPath -like '*\System32\autoconfig.exe' }
         Mock Get-Disk {}
+        Mock Get-PhysicalDisk {}
         { & $testScript } | Should -Throw '*Missing autoconfig.exe*No matching temp disks*'
     }
 
