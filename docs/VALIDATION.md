@@ -37,8 +37,8 @@ the volume and parent/data/log folders; the other recovered a volume with an
 empty REG_MULTI_SZ VolumePaths value and no tempdb folder. Both cycles confirmed
 PowerState/deallocated before start and unchanged managed-command start/end
 timestamps afterward. Volume-only on-demand provisioning also passed after a
-separate guarded RAW reset. All these checks used D:/SQLTemp/64-KiB; they do not
-establish live execution of the General-purpose portal preset.
+separate guarded RAW reset. These lifecycle checks used D:/SQLTemp/64-KiB.
+The General-purpose portal preset passed initial provisioning as described below.
 
 ## Native configuration contract
 
@@ -193,6 +193,16 @@ Volume-only mode also reached Review + create with an empty hidden custom-folder
 field. No Create action was taken and no Azure resources were changed by these
 form checks.
 
+A subsequent deployment submitted through the published custom UI passed on a
+fresh single-disk VM. Interactive checks confirmed both presets' defaults,
+the Advanced 4-KiB allocation override and restoration of 64 KiB when Advanced
+was disabled. The General-purpose preset reached the guest as T:/TempNVMe,
+NTFS with 65536-byte allocation, 65536-byte stripe setting and an empty
+VolumePaths array. Deployment parameters, successful managed-command execution,
+deployed script equality, guest registry and health checks all passed; no tempdb
+folder was present. The installed extension handler was `0.1.1.1`.
+This was initial provisioning, not a General-purpose lifecycle recovery test.
+
 ## Remaining gaps
 
 - The current nested deployment passed in Azure with the VM and resource group
@@ -204,10 +214,9 @@ form checks.
   stripe values other than 65536.
 - Reexecution with unchanged managed-command properties/reused runTag.
 - Non-RAW disk recovery rules, boot failure/delay handling and extension upgrades.
-- Negative portal VM-selection cases and deployment execution from the custom UI.
-  Settings interactions are validated above; native volume-only behavior is
-  established by the separate lab, not by portal form checks. SQL readiness and
-  deployment execution from the custom UI remain unverified.
+- Negative portal VM-selection cases and SQL-preset deployment execution from the
+  custom UI. General-purpose initial deployment is validated above; SQL readiness
+  remains unverified.
 
 ## Local test coverage
 
